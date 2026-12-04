@@ -18,6 +18,7 @@ import { FileBreakdownPanel } from './components/FileBreakdownPanel';
 import { DirectoryTreePanel } from './components/DirectoryTreePanel';
 import { BlastRadiusPanel } from './components/BlastRadiusPanel';
 import { CallPathPanel } from './components/CallPathPanel';
+import { parseJsonResponse } from './utils/http';
 import type {
   BlastRadiusResponse,
   CallPathResponse,
@@ -175,7 +176,10 @@ export default function App() {
             knownPaths,
           }),
         });
-        const data = (await res.json()) as FileDetailResponse & { error?: string };
+        const data = await parseJsonResponse<FileDetailResponse>(
+          res,
+          'Failed to load file breakdown.'
+        );
         if (!res.ok) {
           throw new Error(data.error || 'Failed to load file breakdown.');
         }
@@ -215,7 +219,10 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ repoUrl: trimmed }),
       });
-      const data = (await res.json()) as RepoAnalysisResponse & { error?: string };
+      const data = await parseJsonResponse<RepoAnalysisResponse>(
+        res,
+        'Failed to analyze repository.'
+      );
       if (!res.ok) {
         throw new Error(data.error || 'Failed to analyze repository.');
       }
@@ -328,10 +335,9 @@ export default function App() {
           }),
         });
 
-        const data = (await res.json()) as BlastRadiusResponse & {
-          error?: string;
-          switchRepo?: string;
-        };
+        const data = await parseJsonResponse<
+          BlastRadiusResponse & { switchRepo?: string }
+        >(res, 'Failed to simulate blast radius.');
 
         if (res.status === 409 && data.switchRepo && !overrideRepo) {
           const switched = await analyzeRepository(data.switchRepo);
@@ -392,7 +398,10 @@ export default function App() {
           }),
         });
 
-        const data = (await res.json()) as CallPathResponse & { error?: string };
+        const data = await parseJsonResponse<CallPathResponse>(
+          res,
+          'Failed to trace call path.'
+        );
         if (!res.ok) {
           throw new Error(data.error || 'Failed to trace call path.');
         }

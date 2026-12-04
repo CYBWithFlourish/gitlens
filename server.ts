@@ -886,7 +886,7 @@ Return a concise, technical, high-signal breakdown covering:
   };
 }
 
-async function startServer() {
+export function createApiApp() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
 
@@ -1779,6 +1779,16 @@ Instructions:
     }
   });
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -1795,11 +1805,13 @@ Instructions:
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Repo3D server listening on http://localhost:${PORT}`);
+    console.log(`Gitlens server listening on http://localhost:${PORT}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start Repo3D server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start Gitlens server:', err);
+    process.exit(1);
+  });
+}

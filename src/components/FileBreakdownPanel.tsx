@@ -10,6 +10,7 @@ import {
   Route,
   Send,
 } from 'lucide-react';
+import { parseJsonResponse } from '../utils/http';
 import type { FileDetailResponse, GraphNode, RepoQuestionResponse } from '../types/repo';
 
 interface FileBreakdownPanelProps {
@@ -148,7 +149,10 @@ export function FileBreakdownPanel({
           indexedPaths,
         }),
       });
-      const data = (await res.json()) as RepoQuestionResponse & { error?: string };
+      const data = await parseJsonResponse<RepoQuestionResponse>(
+        res,
+        'Failed to answer question'
+      );
       if (!res.ok) {
         throw new Error(data.error || 'Failed to answer question');
       }
