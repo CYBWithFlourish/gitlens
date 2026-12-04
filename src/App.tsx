@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Loader2, Search, X } from 'lucide-react';
+import {
+  ExternalLink,
+  Loader2,
+  Menu,
+  Moon,
+  Network,
+  PanelRightClose,
+  PanelRightOpen,
+  Search,
+  SlidersHorizontal,
+  Sun,
+  X,
+} from 'lucide-react';
 import { NeuralGraphCanvas } from './components/NeuralGraphCanvas';
 import { OnboardingPanel } from './components/OnboardingPanel';
 import { FileBreakdownPanel } from './components/FileBreakdownPanel';
@@ -35,8 +47,23 @@ const ROLE_FILTERS: Array<{ id: NodeRole | 'all'; label: string }> = [
   { id: 'test', label: 'Tests' },
 ];
 
+const INSPECTOR_TAB_LABELS: Record<InspectorTab, string> = {
+  onboarding: 'Onboarding',
+  blast: 'Blast radius',
+  trace: 'Call tracer',
+  breakdown: 'File breakdown',
+  files: 'Files',
+};
+
 export default function App() {
   const repoInputRef = useRef<HTMLInputElement | null>(null);
+  const nodeSearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Theme & responsive layout state (71UI Core Light default, designed Dark mode toggle)
+  const [isDark, setIsDark] = useState(false);
+  const [mobilePane, setMobilePane] = useState<'graph' | 'inspector'>('graph');
+  const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [repoInput, setRepoInput] = useState('pmndrs/zustand');
   const [analysis, setAnalysis] = useState<RepoAnalysisResponse | null>(null);
@@ -70,6 +97,43 @@ export default function App() {
   const [activeCallPathStepIndex, setActiveCallPathStepIndex] = useState(0);
   const [isTracingCallPath, setIsTracingCallPath] = useState(false);
   const [callPathError, setCallPathError] = useState<string | null>(null);
+
+  // Sync theme attribute cleanly with 1-frame transition suppression (71UI Motion Rule 11)
+  const toggleTheme = useCallback(() => {
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    setIsDark((prev) => {
+      const next = !prev;
+      if (next) {
+        root.classList.add('dark');
+        root.setAttribute('data-theme', 'dark');
+      } else {
+        root.classList.remove('dark');
+        root.setAttribute('data-theme', 'light');
+      }
+      return next;
+    });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove('theme-switching');
+      });
+    });
+  }, []);
+
+  // Keyboard shortcuts: Cmd/Ctrl+K focuses repo search; Escape closes mobile sheet
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        repoInputRef.current?.focus();
+        repoInputRef.current?.select();
+      } else if (e.key === 'Escape' && mobileMenuOpen) {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const nodeMap = useMemo(() => {
     const map = new Map<string, GraphNode>();
@@ -183,6 +247,10 @@ export default function App() {
       setFocusTrigger({ nodeId: node.id, nonce: Date.now() });
       if (switchToBreakdown) {
         setInspectorTab('breakdown');
+        setIsInspectorCollapsed(false);
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          setMobilePane('inspector');
+        }
       }
       if (node.type === 'blob') {
         void loadFileDetail(node.path, analysis);
@@ -236,6 +304,7 @@ export default function App() {
       if (!targetAnalysis) return;
 
       setInspectorTab('blast');
+      setIsInspectorCollapsed(false);
       setIsSimulatingBlast(true);
       setBlastError(null);
       setCallPath(null);
@@ -297,6 +366,7 @@ export default function App() {
       if (!analysis) return;
 
       setInspectorTab('trace');
+      setIsInspectorCollapsed(false);
       setIsTracingCallPath(true);
       setCallPathError(null);
       setBlastRadius(null);
@@ -349,133 +419,232 @@ export default function App() {
     void analyzeRepository(repoInput);
   };
 
-  return (
-    <div className="flex min-h-screen lg:h-screen flex-col bg-[#0B0F17] text-slate-100 lg:overflow-hidden">
-      {/* Strict 3-Zone Top Bar */}
-      <header className="flex h-14 items-center justify-between gap-8 border-b border-white/10 bg-[#0B0F17] px-5 shrink-0">
-        <a
-          href="#top"
-          onClick={(e) => {
-            e.preventDefault();
-            setSelectedNodeId(null);
-            setFocusTrigger({ nodeId: '__root__', nonce: Date.now() });
-          }}
-          className="flex items-center gap-2.5 text-base font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-            className="text-sky-400 shrink-0"
-          >
-            <circle cx="12" cy="12" r="3" fill="currentColor" />
-            <circle cx="5" cy="6" r="2" stroke="currentColor" strokeWidth="1.75" />
-            <circle cx="19" cy="6" r="2" stroke="currentColor" strokeWidth="1.75" />
-            <circle cx="12" cy="20" r="2" stroke="currentColor" strokeWidth="1.75" />
-            <path
-              d="M6.6 7.4L10 10.3M17.4 7.4L14 10.3M12 15V18"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-          </svg>
-          <span>Repo3D</span>
-        </a>
+  const selectDestination = (tab: InspectorTab) => {
+    setInspectorTab(tab);
+    setIsInspectorCollapsed(false);
+    setMobilePane('inspector');
+    setMobileMenuOpen(false);
+  };
 
-        <nav className="hidden md:flex items-center gap-6 text-[13px] font-medium text-slate-400">
+  const indexedItemCount = analysis?.nodes.filter((n) => n.role !== 'root').length ?? 0;
+
+  return (
+    <div className="flex min-h-[100dvh] lg:h-[100dvh] flex-col bg-[var(--color-canvas)] text-[var(--color-ink)] lg:overflow-hidden">
+      <a href="#main" className="skip-link">
+        Skip to workspace
+      </a>
+
+      {/* Top Navigation Bar (56px, Playbook F) */}
+      <header className="relative z-20 flex h-14 items-center justify-between gap-4 border-b border-[var(--color-hairline)] bg-[var(--color-canvas)] px-4 sm:px-5 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
-            onClick={() => setInspectorTab('onboarding')}
-            className={`hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 ${
-              inspectorTab === 'onboarding' ? 'text-slate-100 underline underline-offset-4 decoration-sky-400' : ''
-            }`}
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="ui-control flex md:hidden h-11 w-11 -ml-2 items-center justify-center rounded-[10px] text-[var(--color-ink-strong)] hover:bg-[var(--color-surface-2)]"
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileMenuOpen}
           >
-            Onboarding
+            {mobileMenuOpen ? (
+              <X className="h-5 w-5" strokeWidth={1.75} />
+            ) : (
+              <Menu className="h-5 w-5" strokeWidth={1.75} />
+            )}
           </button>
-          <button
-            type="button"
-            onClick={() => setInspectorTab('blast')}
-            className={`hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 ${
-              inspectorTab === 'blast' ? 'text-slate-100 underline underline-offset-4 decoration-rose-400' : ''
-            }`}
+
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              setSelectedNodeId(null);
+              setFocusTrigger({ nodeId: '__root__', nonce: Date.now() });
+              setMobilePane('graph');
+            }}
+            className="flex items-center gap-2.5 text-[16px] leading-[20px] font-medium tracking-[-0.015em] text-[var(--color-ink-strong)] whitespace-nowrap shrink-0"
           >
-            Blast Radius
-          </button>
-          <button
-            type="button"
-            onClick={() => setInspectorTab('trace')}
-            className={`hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 ${
-              inspectorTab === 'trace' ? 'text-slate-100 underline underline-offset-4 decoration-cyan-400' : ''
-            }`}
-          >
-            Call Tracer
-          </button>
-          <button
-            type="button"
-            onClick={() => setInspectorTab('breakdown')}
-            className={`hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 ${
-              inspectorTab === 'breakdown' ? 'text-slate-100 underline underline-offset-4 decoration-sky-400' : ''
-            }`}
-          >
-            File Breakdown
-          </button>
-          <button
-            type="button"
-            onClick={() => setInspectorTab('files')}
-            className={`hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 ${
-              inspectorTab === 'files' ? 'text-slate-100 underline underline-offset-4 decoration-sky-400' : ''
-            }`}
-          >
-            Files
-          </button>
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              className="text-[var(--color-primary)] shrink-0"
+            >
+              <circle cx="12" cy="12" r="3" fill="currentColor" />
+              <circle cx="5" cy="6" r="2" stroke="currentColor" strokeWidth="1.75" />
+              <circle cx="19" cy="6" r="2" stroke="currentColor" strokeWidth="1.75" />
+              <circle cx="12" cy="20" r="2" stroke="currentColor" strokeWidth="1.75" />
+              <path
+                d="M6.6 7.4L10 10.3M17.4 7.4L14 10.3M12 15V18"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>Gitlens</span>
+          </a>
+        </div>
+
+        {/* Desktop & Tablet Primary Navigation */}
+        <nav aria-label="Workspace tools" className="hidden md:flex items-center gap-5 lg:gap-6">
+          {(['onboarding', 'blast', 'trace', 'breakdown', 'files'] as InspectorTab[]).map((tab) => {
+            const isActive = inspectorTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => selectDestination(tab)}
+                className={`ui-surface-link relative h-14 flex items-center text-[13px] font-medium whitespace-nowrap shrink-0 border-b-2 ${
+                  isActive
+                    ? 'border-[var(--color-primary)] text-[var(--color-ink-strong)]'
+                    : 'border-transparent text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+                }`}
+              >
+                {INSPECTOR_TAB_LABELS[tab]}
+              </button>
+            );
+          })}
         </nav>
 
-        <div className="flex items-center shrink-0">
+        {/* Right Actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="ui-control flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-[10px] border border-[var(--color-hairline)] bg-[var(--color-canvas)] text-[var(--color-ink)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-ink-strong)]"
+            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <Moon className="h-4 w-4" strokeWidth={1.75} />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsInspectorCollapsed((v) => !v)}
+            className="ui-control hidden lg:flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--color-hairline)] bg-[var(--color-canvas)] text-[var(--color-ink)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-ink-strong)]"
+            aria-label={isInspectorCollapsed ? 'Show inspector drawer' : 'Hide inspector drawer'}
+            title={isInspectorCollapsed ? 'Show inspector drawer' : 'Hide inspector drawer'}
+          >
+            {isInspectorCollapsed ? (
+              <PanelRightOpen className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <PanelRightClose className="h-4 w-4" strokeWidth={1.75} />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => {
               repoInputRef.current?.focus();
               repoInputRef.current?.select();
             }}
-            className="px-4 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 rounded-md hover:bg-sky-300 transition-colors whitespace-nowrap shrink-0"
+            className="ui-control flex h-11 sm:h-8 items-center px-3.5 text-[13px] font-medium bg-[var(--color-primary)] text-[var(--color-on-primary)] rounded-[10px] hover:bg-[var(--color-primary-hover)] whitespace-nowrap shrink-0"
           >
-            Load Repository
+            Load repo
           </button>
         </div>
       </header>
 
+      {/* Mobile Navigation Sheet (< md) */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 top-14 z-50 flex flex-col bg-[var(--color-canvas)] md:hidden border-t border-[var(--color-hairline)] p-4 justify-between"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile workspace navigation"
+        >
+          <div className="space-y-1">
+            <div className="px-2 pb-2 text-xs font-medium text-[var(--color-ink-subtle)]">
+              Workspace views
+            </div>
+            {(['onboarding', 'blast', 'trace', 'breakdown', 'files'] as InspectorTab[]).map((tab) => {
+              const isActive = inspectorTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => selectDestination(tab)}
+                  className={`ui-control flex w-full h-12 items-center justify-between px-3 rounded-[10px] text-[16px] font-medium ${
+                    isActive
+                      ? 'bg-[var(--color-surface-2)] text-[var(--color-ink-strong)]'
+                      : 'text-[var(--color-ink)] hover:bg-[var(--color-surface)]'
+                  }`}
+                >
+                  <span>{INSPECTOR_TAB_LABELS[tab]}</span>
+                  {tab === 'files' && (
+                    <span className="font-mono text-xs text-[var(--color-ink-subtle)] tabular-nums">
+                      {indexedItemCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              repoInputRef.current?.focus();
+              repoInputRef.current?.select();
+            }}
+            className="ui-control flex h-12 w-full items-center justify-center rounded-[12px] bg-[var(--color-primary)] text-[15px] font-medium text-[var(--color-on-primary)]"
+          >
+            Load repository
+          </button>
+        </div>
+      )}
+
       {/* Workspace Control Strip */}
-      <div className="border-b border-white/10 bg-[#0F1521] px-5 py-2.5 shrink-0 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section
+        aria-label="Repository controls and filters"
+        className="border-b border-[var(--color-hairline)] bg-[var(--color-surface)] px-4 sm:px-5 py-3 shrink-0 space-y-2.5"
+      >
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
           {/* GitHub Repo Input Form */}
-          <form onSubmit={handleFormSubmit} className="flex flex-1 min-w-[280px] max-w-2xl items-center gap-2">
+          <form onSubmit={handleFormSubmit} className="flex flex-1 min-w-0 xl:max-w-2xl items-center gap-2">
+            <label htmlFor="github-repo-input" className="sr-only">
+              GitHub repository URL or owner/repo
+            </label>
             <div className="relative flex-1 min-w-0">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-ink-subtle)]"
+                strokeWidth={1.75}
+              />
               <input
+                id="github-repo-input"
                 ref={repoInputRef}
                 type="text"
                 value={repoInput}
                 onChange={(e) => setRepoInput(e.target.value)}
                 placeholder="Paste any public GitHub URL or owner/repo (e.g. vercel/next.js)"
-                aria-label="GitHub repository URL or owner/repo"
-                className="w-full rounded-md border border-white/10 bg-[#0B0F17] pl-8 pr-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full h-11 sm:h-8 rounded-[8px] border border-[var(--color-control-border)] bg-[var(--color-canvas)] pl-9 pr-3 sm:pr-12 font-mono text-base sm:text-[13px] text-[var(--color-ink)] placeholder:text-[var(--color-ink-subtle)]"
               />
+              <kbd className="pointer-events-none hidden sm:inline-flex items-center h-5 px-1.5 rounded-[4px] border border-[var(--color-hairline)] bg-[var(--color-surface)] text-[11px] font-medium text-[var(--color-ink-subtle)] absolute right-2 top-1/2 -translate-y-1/2">
+                ⌘K
+              </kbd>
             </div>
             <button
               type="submit"
               disabled={isAnalyzing}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-slate-800 text-slate-100 border border-white/10 rounded-md hover:bg-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              aria-busy={isAnalyzing}
+              className="ui-control flex h-11 sm:h-8 items-center gap-1.5 px-3.5 text-[13px] font-medium bg-[var(--color-inverse)] text-[var(--color-on-inverse)] rounded-[10px] hover:bg-[var(--color-inverse-hover)] disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {isAnalyzing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {isAnalyzing ? 'Mapping...' : 'Map Repo'}
+              {isAnalyzing ? 'Mapping…' : 'Map repo'}
             </button>
           </form>
 
           {/* Curated Public Repo Presets */}
-          <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
-            <span className="text-slate-500 whitespace-nowrap shrink-0 mr-1">Examples:</span>
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+            <span className="text-xs font-medium text-[var(--color-ink-subtle)] whitespace-nowrap shrink-0 mr-1">
+              Examples
+            </span>
             {CURATED_REPOS.map((slug) => {
               const isCurrent = analysis?.repo.fullName.toLowerCase() === slug.toLowerCase();
               return (
@@ -487,10 +656,10 @@ export default function App() {
                     setRepoInput(slug);
                     void analyzeRepository(slug);
                   }}
-                  className={`px-2.5 py-1 font-mono text-[11px] rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`ui-control h-8 sm:h-7 px-2.5 font-mono text-xs rounded-full border whitespace-nowrap shrink-0 disabled:opacity-50 ${
                     isCurrent
-                      ? 'bg-sky-500/15 text-sky-300 border border-sky-400/30'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                      ? 'bg-[var(--color-inverse)] border-[var(--color-inverse)] text-[var(--color-on-inverse)]'
+                      : 'bg-[var(--color-canvas)] border-[var(--color-hairline)] text-[var(--color-ink)] hover:bg-[var(--color-surface-2)]'
                   }`}
                 >
                   {slug}
@@ -502,17 +671,17 @@ export default function App() {
 
         {/* Repository Telemetry Summary & Graph Filter Row */}
         {analysis && (
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2 border-t border-[var(--color-hairline)]">
             {/* Unboxed Metadata Readout */}
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--color-ink-subtle)] min-w-0">
               <a
                 href={analysis.repo.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono font-semibold text-slate-100 hover:text-sky-300 transition-colors"
+                className="inline-flex items-center gap-1 font-mono font-medium text-[var(--color-ink-strong)] hover:text-[var(--color-link)] transition-colors duration-150"
               >
                 {analysis.repo.fullName}
-                <ExternalLink className="h-3 w-3 text-slate-500" />
+                <ExternalLink className="h-3 w-3 text-[var(--color-ink-subtle)]" strokeWidth={1.75} />
               </a>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">{analysis.repo.stars.toLocaleString()} stars</span>
@@ -521,23 +690,28 @@ export default function App() {
               <span aria-hidden="true">·</span>
               <span>{analysis.repo.language}</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">
+              <span className="tabular-nums font-medium text-[var(--color-ink)]">
                 {analysis.repo.indexedNodesCount} of {analysis.repo.totalFilesInTree} files mapped
               </span>
             </div>
 
             {/* Interactive Filter Controls */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-0.5 bg-[#0B0F17] p-0.5 border border-white/10 rounded-md overflow-x-auto">
+              <div
+                role="group"
+                aria-label="Filter graph nodes by role"
+                className="flex items-center gap-0.5 bg-[var(--color-surface-2)] p-0.5 border border-[var(--color-hairline)] rounded-[10px] overflow-x-auto max-w-full"
+              >
                 {ROLE_FILTERS.map((rf) => (
                   <button
                     key={rf.id}
                     type="button"
+                    aria-pressed={activeRoleFilter === rf.id}
                     onClick={() => setActiveRoleFilter(rf.id)}
-                    className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                    className={`ui-control h-7 px-2.5 text-xs font-medium rounded-[8px] whitespace-nowrap shrink-0 ${
                       activeRoleFilter === rf.id
-                        ? 'bg-slate-800 text-sky-300'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-[var(--color-canvas)] text-[var(--color-ink-strong)] shadow-[var(--shadow-ring)]'
+                        : 'text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
                     }`}
                   >
                     {rf.label}
@@ -545,46 +719,88 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="relative w-44">
+              <div className="relative w-full sm:w-48">
+                <label htmlFor="highlight-node-input" className="sr-only">
+                  Highlight node in graph
+                </label>
                 <input
+                  id="highlight-node-input"
+                  ref={nodeSearchInputRef}
                   type="text"
                   value={nodeSearchQuery}
                   onChange={(e) => setNodeSearchQuery(e.target.value)}
                   placeholder="Highlight node..."
-                  aria-label="Highlight node in graph"
-                  className="w-full rounded-md border border-white/10 bg-[#0B0F17] px-2.5 py-1 text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none pr-6"
+                  className="w-full h-10 sm:h-8 rounded-[8px] border border-[var(--color-control-border)] bg-[var(--color-canvas)] px-2.5 pr-7 text-base sm:text-xs text-[var(--color-ink)] placeholder:text-[var(--color-ink-subtle)]"
                 />
                 {nodeSearchQuery && (
                   <button
                     type="button"
                     onClick={() => setNodeSearchQuery('')}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
-                    aria-label="Clear search"
+                    className="ui-control absolute right-1.5 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]"
+                    aria-label="Clear node highlight"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </button>
                 )}
               </div>
             </div>
           </div>
         )}
+      </section>
+
+      {/* Mobile / Tablet Pane Switcher (< lg) */}
+      <div className="flex lg:hidden items-center gap-1.5 border-b border-[var(--color-hairline)] bg-[var(--color-canvas)] px-4 py-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobilePane('graph')}
+          className={`ui-control flex flex-1 h-11 items-center justify-center gap-2 rounded-[10px] text-[13px] font-medium ${
+            mobilePane === 'graph'
+              ? 'bg-[var(--color-surface-2)] text-[var(--color-ink-strong)] shadow-[var(--shadow-ring)]'
+              : 'text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+          }`}
+        >
+          <Network className="h-4 w-4" strokeWidth={1.75} />
+          <span>Neural graph</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('inspector')}
+          className={`ui-control flex flex-1 h-11 items-center justify-center gap-2 rounded-[10px] text-[13px] font-medium ${
+            mobilePane === 'inspector'
+              ? 'bg-[var(--color-surface-2)] text-[var(--color-ink-strong)] shadow-[var(--shadow-ring)]'
+              : 'text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+          }`}
+        >
+          <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} />
+          <span>{INSPECTOR_TAB_LABELS[inspectorTab]}</span>
+        </button>
       </div>
 
       {/* Main Split Workspace */}
-      <main className="flex flex-1 flex-col lg:flex-row min-h-0 overflow-hidden">
+      <main id="main" tabIndex={-1} className="flex flex-1 flex-col lg:flex-row min-h-0 overflow-hidden outline-none">
         {/* Left / Center: D3.js Force-Directed 3D Neural Graph */}
-        <section className="relative flex-1 min-h-[460px] lg:min-h-0 overflow-hidden">
+        <section
+          aria-label="Interactive repository graph"
+          className={`relative flex-1 min-h-[420px] lg:min-h-0 overflow-hidden ${
+            mobilePane === 'graph' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
           {analyzeError && !analysis ? (
-            <div className="flex h-full flex-col items-center justify-center px-6 text-center space-y-3">
-              <div className="max-w-md border border-rose-500/30 bg-rose-500/10 p-5 rounded-lg space-y-3">
-                <h2 className="text-sm font-semibold text-rose-200">Unable to Map Repository</h2>
-                <p className="text-xs text-rose-200/90 leading-relaxed">{analyzeError}</p>
+            <div className="flex h-full w-full flex-col items-center justify-center px-6 text-center">
+              <div
+                role="alert"
+                className="max-w-md border border-[var(--color-hairline-strong)] bg-[var(--color-danger-fill)] p-5 rounded-[12px] space-y-3"
+              >
+                <h2 className="text-[16px] leading-[20px] font-medium text-[var(--color-on-danger)]">
+                  Unable to map repository
+                </h2>
+                <p className="text-[13px] leading-[18px] text-[var(--color-on-danger)]">{analyzeError}</p>
                 <button
                   type="button"
                   onClick={() => void analyzeRepository(repoInput)}
-                  className="px-3.5 py-1.5 text-xs font-medium bg-slate-800 text-slate-100 rounded-md hover:bg-slate-700 transition-colors"
+                  className="ui-control h-10 sm:h-8 px-3.5 text-[13px] font-medium bg-[var(--color-canvas)] text-[var(--color-ink-strong)] border border-[var(--color-hairline-strong)] rounded-[10px] hover:bg-[var(--color-surface-2)]"
                 >
-                  Try Again
+                  Try again
                 </button>
               </div>
             </div>
@@ -604,6 +820,7 @@ export default function App() {
                 callPath={callPath}
                 activeCallPathStepIndex={activeCallPathStepIndex}
                 focusTrigger={focusTrigger}
+                isDark={isDark}
                 onSelectNode={(n) => handleSelectNode(n, true)}
                 onClearOverlay={() => {
                   setBlastRadius(null);
@@ -611,189 +828,216 @@ export default function App() {
                 }}
               />
               {isAnalyzing && (
-                <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0B0F17]/75 backdrop-blur-xs">
-                  <div className="flex items-center gap-3 border border-white/10 bg-[#111827] px-5 py-3.5 rounded-lg text-xs text-slate-200">
-                    <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
-                    <span>Fetching GitHub tree, resolving imports, and building onboarding paths...</span>
+                <div
+                  role="status"
+                  className="glass-chrome absolute inset-0 z-20 flex items-center justify-center px-4"
+                >
+                  <div className="flex items-center gap-3 border border-[var(--color-hairline)] bg-[var(--color-canvas)] px-5 py-3.5 rounded-[12px] shadow-[var(--shadow-md)] text-[13px] font-medium text-[var(--color-ink-strong)]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[var(--color-primary)] shrink-0" />
+                    <span>Fetching GitHub tree, resolving imports, and building onboarding paths…</span>
                   </div>
                 </div>
               )}
               {analyzeError && (
-                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 border border-rose-500/30 bg-[#111827]/95 px-4 py-2 rounded-lg text-xs text-rose-200">
+                <div
+                  role="alert"
+                  className="absolute top-4 left-1/2 -translate-x-1/2 z-20 border border-[var(--color-hairline-strong)] bg-[var(--color-danger-fill)] px-4 py-2 rounded-[10px] shadow-[var(--shadow-sm)] text-xs font-medium text-[var(--color-on-danger)]"
+                >
                   {analyzeError}
                 </div>
               )}
             </>
           ) : (
-            <div className="flex h-full items-center justify-center">
-              <div className="flex items-center gap-3 text-xs text-slate-400">
-                <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
-                <span>Building neural graph from GitHub repository...</span>
+            <div className="flex h-full w-full items-center justify-center px-6" role="status">
+              <div className="flex items-center gap-3 text-[13px] text-[var(--color-ink-subtle)]">
+                <Loader2 className="h-4 w-4 animate-spin text-[var(--color-primary)]" />
+                <span>Building neural graph from GitHub repository…</span>
               </div>
             </div>
           )}
         </section>
 
         {/* Right Inspector Drawer */}
-        <aside className="flex w-full lg:w-[420px] xl:w-[450px] flex-col border-t lg:border-t-0 lg:border-l border-white/10 bg-[#111827] shrink-0 max-h-[600px] lg:max-h-none overflow-hidden">
-          {/* Inspector Tabs */}
-          <div className="flex items-center border-b border-white/10 px-4 pt-2.5 gap-3.5 overflow-x-auto shrink-0">
-            <button
-              type="button"
-              onClick={() => setInspectorTab('onboarding')}
-              className={`pb-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                inspectorTab === 'onboarding'
-                  ? 'border-amber-400 text-amber-300'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
+        {!isInspectorCollapsed && (
+          <aside
+            aria-label="Repository inspector"
+            className={`w-full lg:w-[420px] xl:w-[450px] flex-col border-t lg:border-t-0 lg:border-l border-[var(--color-hairline)] bg-[var(--color-canvas)] shrink-0 overflow-hidden ${
+              mobilePane === 'inspector' ? 'flex flex-1 min-h-0' : 'hidden lg:flex'
+            }`}
+          >
+            {/* Inspector Tabs (Underline style per 71UI Dense App spec) */}
+            <div
+              role="tablist"
+              aria-label="Inspector sections"
+              className="flex items-center border-b border-[var(--color-hairline)] bg-[var(--color-surface)] px-4 gap-4 overflow-x-auto shrink-0"
             >
-              Onboarding
-            </button>
-            <button
-              type="button"
-              onClick={() => setInspectorTab('blast')}
-              className={`pb-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                inspectorTab === 'blast'
-                  ? 'border-rose-400 text-rose-300'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Blast Radius
-            </button>
-            <button
-              type="button"
-              onClick={() => setInspectorTab('trace')}
-              className={`pb-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                inspectorTab === 'trace'
-                  ? 'border-cyan-400 text-cyan-300'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Call Tracer
-            </button>
-            <button
-              type="button"
-              onClick={() => setInspectorTab('breakdown')}
-              className={`pb-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                inspectorTab === 'breakdown'
-                  ? 'border-sky-400 text-sky-300'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Breakdown
-            </button>
-            <button
-              type="button"
-              onClick={() => setInspectorTab('files')}
-              className={`pb-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                inspectorTab === 'files'
-                  ? 'border-sky-400 text-sky-300'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Files ({analysis?.nodes.filter((n) => n.role !== 'root').length ?? 0})
-            </button>
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'onboarding'}
+                onClick={() => setInspectorTab('onboarding')}
+                className={`ui-surface-link h-11 sm:h-10 text-[13px] font-medium border-b-2 whitespace-nowrap shrink-0 ${
+                  inspectorTab === 'onboarding'
+                    ? 'border-[var(--color-ink-strong)] text-[var(--color-ink-strong)]'
+                    : 'border-transparent text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+                }`}
+              >
+                Onboarding
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'blast'}
+                onClick={() => setInspectorTab('blast')}
+                className={`ui-surface-link h-11 sm:h-10 text-[13px] font-medium border-b-2 whitespace-nowrap shrink-0 ${
+                  inspectorTab === 'blast'
+                    ? 'border-[var(--color-danger)] text-[var(--color-ink-strong)]'
+                    : 'border-transparent text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+                }`}
+              >
+                Blast radius
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'trace'}
+                onClick={() => setInspectorTab('trace')}
+                className={`ui-surface-link h-11 sm:h-10 text-[13px] font-medium border-b-2 whitespace-nowrap shrink-0 ${
+                  inspectorTab === 'trace'
+                    ? 'border-[var(--color-primary)] text-[var(--color-ink-strong)]'
+                    : 'border-transparent text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+                }`}
+              >
+                Call tracer
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'breakdown'}
+                onClick={() => setInspectorTab('breakdown')}
+                className={`ui-surface-link h-11 sm:h-10 text-[13px] font-medium border-b-2 whitespace-nowrap shrink-0 ${
+                  inspectorTab === 'breakdown'
+                    ? 'border-[var(--color-ink-strong)] text-[var(--color-ink-strong)]'
+                    : 'border-transparent text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+                }`}
+              >
+                Breakdown
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'files'}
+                onClick={() => setInspectorTab('files')}
+                className={`ui-surface-link h-11 sm:h-10 text-[13px] font-medium border-b-2 whitespace-nowrap shrink-0 tabular-nums ${
+                  inspectorTab === 'files'
+                    ? 'border-[var(--color-ink-strong)] text-[var(--color-ink-strong)]'
+                    : 'border-transparent text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+                }`}
+              >
+                Files ({indexedItemCount})
+              </button>
+            </div>
 
-          {/* Active Inspector Content */}
-          <div className="flex-1 min-h-0 overflow-hidden">
-            {!analysis ? (
-              <div className="p-5 space-y-3 animate-pulse">
-                <div className="h-4 w-2/3 rounded bg-slate-800" />
-                <div className="h-3 w-full rounded bg-slate-800/80" />
-                <div className="h-3 w-4/5 rounded bg-slate-800/80" />
-                <div className="pt-4 space-y-2">
-                  <div className="h-14 rounded bg-slate-800/60" />
-                  <div className="h-14 rounded bg-slate-800/60" />
-                  <div className="h-14 rounded bg-slate-800/60" />
+            {/* Active Inspector Content */}
+            <div className="flex-1 min-h-0 overflow-hidden">
+              {!analysis ? (
+                <div className="p-5 space-y-3 animate-pulse" role="status" aria-label="Loading repository analysis">
+                  <div className="h-4 w-2/3 rounded bg-[var(--color-surface-2)]" />
+                  <div className="h-3 w-full rounded bg-[var(--color-surface-2)]" />
+                  <div className="h-3 w-4/5 rounded bg-[var(--color-surface-2)]" />
+                  <div className="pt-4 space-y-2">
+                    <div className="h-14 rounded-[8px] bg-[var(--color-surface-2)]" />
+                    <div className="h-14 rounded-[8px] bg-[var(--color-surface-2)]" />
+                    <div className="h-14 rounded-[8px] bg-[var(--color-surface-2)]" />
+                  </div>
                 </div>
-              </div>
-            ) : inspectorTab === 'onboarding' ? (
-              <OnboardingPanel
-                architectureOverview={analysis.architectureOverview}
-                subsystems={analysis.subsystems}
-                onboardingPaths={analysis.onboardingPaths}
-                activePathId={activeOnboardingPath?.id ?? null}
-                activeStepIndex={activeStepIndex}
-                completedStepKeys={completedStepKeys}
-                selectedFilePath={selectedNode?.path ?? null}
-                aiWarning={analysis.aiWarning}
-                onSelectPath={(pathId) => {
-                  setActivePathId(pathId);
-                  setActiveStepIndex(0);
-                  const found = analysis.onboardingPaths.find((p) => p.id === pathId);
-                  const first = found?.steps[0]?.filePath;
-                  if (first) {
-                    setSelectedNodeId(first);
-                    setFocusTrigger({ nodeId: first, nonce: Date.now() });
+              ) : inspectorTab === 'onboarding' ? (
+                <OnboardingPanel
+                  architectureOverview={analysis.architectureOverview}
+                  subsystems={analysis.subsystems}
+                  onboardingPaths={analysis.onboardingPaths}
+                  activePathId={activeOnboardingPath?.id ?? null}
+                  activeStepIndex={activeStepIndex}
+                  completedStepKeys={completedStepKeys}
+                  selectedFilePath={selectedNode?.path ?? null}
+                  aiWarning={analysis.aiWarning}
+                  onSelectPath={(pathId) => {
+                    setActivePathId(pathId);
+                    setActiveStepIndex(0);
+                    const found = analysis.onboardingPaths.find((p) => p.id === pathId);
+                    const first = found?.steps[0]?.filePath;
+                    if (first) {
+                      setSelectedNodeId(first);
+                      setFocusTrigger({ nodeId: first, nonce: Date.now() });
+                    }
+                  }}
+                  onSelectStep={handleSelectOnboardingStep}
+                  onToggleStepComplete={handleToggleStepComplete}
+                  onFocusFilePath={(fp) => handleSelectNodeByPath(fp, true)}
+                />
+              ) : inspectorTab === 'blast' ? (
+                <BlastRadiusPanel
+                  repoFullName={analysis.repo.fullName}
+                  selectedNode={selectedNode}
+                  keyNodes={analysis.nodes.filter(
+                    (n) => n.type === 'blob' && (n.role === 'entry' || n.role === 'core' || n.role === 'api')
+                  )}
+                  blastRadius={blastRadius}
+                  isSimulating={isSimulatingBlast}
+                  error={blastError}
+                  onSimulate={(input) => void runBlastRadius(input)}
+                  onFocusFilePath={(fp, openBreakdown = false) =>
+                    handleSelectNodeByPath(fp, openBreakdown)
                   }
-                }}
-                onSelectStep={handleSelectOnboardingStep}
-                onToggleStepComplete={handleToggleStepComplete}
-                onFocusFilePath={(fp) => handleSelectNodeByPath(fp, true)}
-              />
-            ) : inspectorTab === 'blast' ? (
-              <BlastRadiusPanel
-                repoFullName={analysis.repo.fullName}
-                selectedNode={selectedNode}
-                keyNodes={analysis.nodes.filter(
-                  (n) => n.type === 'blob' && (n.role === 'entry' || n.role === 'core' || n.role === 'api')
-                )}
-                blastRadius={blastRadius}
-                isSimulating={isSimulatingBlast}
-                error={blastError}
-                onSimulate={(input) => void runBlastRadius(input)}
-                onFocusFilePath={(fp, openBreakdown = false) =>
-                  handleSelectNodeByPath(fp, openBreakdown)
-                }
-                onClear={() => {
-                  setBlastRadius(null);
-                  setBlastError(null);
-                }}
-              />
-            ) : inspectorTab === 'trace' ? (
-              <CallPathPanel
-                repoFullName={analysis.repo.fullName}
-                selectedNode={selectedNode}
-                callPath={callPath}
-                activeStepIndex={activeCallPathStepIndex}
-                isTracing={isTracingCallPath}
-                error={callPathError}
-                onTrace={(params) => void runTraceCallPath(params)}
-                onSelectStepIndex={(idx, fp, openBreakdown = false) => {
-                  setActiveCallPathStepIndex(idx);
-                  handleSelectNodeByPath(fp, openBreakdown);
-                }}
-                onClear={() => {
-                  setCallPath(null);
-                  setCallPathError(null);
-                }}
-              />
-            ) : inspectorTab === 'breakdown' ? (
-              <FileBreakdownPanel
-                selectedNode={selectedNode}
-                allNodes={analysis.nodes}
-                fileDetail={fileDetail}
-                isLoadingFile={isLoadingFile}
-                fileError={fileError}
-                repoFullName={analysis.repo.fullName}
-                architectureOverview={analysis.architectureOverview}
-                onSelectNodeByPath={(fp) => handleSelectNodeByPath(fp, true)}
-                onRetryLoadFile={(fp) => void loadFileDetail(fp, analysis)}
-                onSimulateBlastRadius={(fp) => void runBlastRadius(fp)}
-                onTraceCallPath={(fp) => void runTraceCallPath({ startFilePath: fp })}
-              />
-            ) : (
-              <DirectoryTreePanel
-                nodes={analysis.nodes}
-                selectedNodeId={selectedNodeId}
-                searchQuery={nodeSearchQuery}
-                onSearchChange={setNodeSearchQuery}
-                onSelectNode={(n) => handleSelectNode(n, true)}
-              />
-            )}
-          </div>
-        </aside>
+                  onClear={() => {
+                    setBlastRadius(null);
+                    setBlastError(null);
+                  }}
+                />
+              ) : inspectorTab === 'trace' ? (
+                <CallPathPanel
+                  repoFullName={analysis.repo.fullName}
+                  selectedNode={selectedNode}
+                  callPath={callPath}
+                  activeStepIndex={activeCallPathStepIndex}
+                  isTracing={isTracingCallPath}
+                  error={callPathError}
+                  onTrace={(params) => void runTraceCallPath(params)}
+                  onSelectStepIndex={(idx, fp, openBreakdown = false) => {
+                    setActiveCallPathStepIndex(idx);
+                    handleSelectNodeByPath(fp, openBreakdown);
+                  }}
+                  onClear={() => {
+                    setCallPath(null);
+                    setCallPathError(null);
+                  }}
+                />
+              ) : inspectorTab === 'breakdown' ? (
+                <FileBreakdownPanel
+                  selectedNode={selectedNode}
+                  allNodes={analysis.nodes}
+                  fileDetail={fileDetail}
+                  isLoadingFile={isLoadingFile}
+                  fileError={fileError}
+                  repoFullName={analysis.repo.fullName}
+                  architectureOverview={analysis.architectureOverview}
+                  onSelectNodeByPath={(fp) => handleSelectNodeByPath(fp, true)}
+                  onRetryLoadFile={(fp) => void loadFileDetail(fp, analysis)}
+                  onSimulateBlastRadius={(fp) => void runBlastRadius(fp)}
+                  onTraceCallPath={(fp) => void runTraceCallPath({ startFilePath: fp })}
+                />
+              ) : (
+                <DirectoryTreePanel
+                  nodes={analysis.nodes}
+                  selectedNodeId={selectedNodeId}
+                  searchQuery={nodeSearchQuery}
+                  onSearchChange={setNodeSearchQuery}
+                  onSelectNode={(n) => handleSelectNode(n, true)}
+                />
+              )}
+            </div>
+          </aside>
+        )}
       </main>
     </div>
   );

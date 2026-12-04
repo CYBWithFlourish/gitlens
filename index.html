@@ -1,21 +1,20 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Repo3D — Neural GitHub Repository Explorer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Gitlens — Neural GitHub Repository Explorer</title>
     <meta name="description" content="Turns any public GitHub repo into an interactive D3.js force-directed neural graph with live file breakdowns and personalized onboarding paths." />
-    <meta property="og:title" content="Repo3D — Neural GitHub Repository Explorer" />
+    <meta property="og:title" content="Gitlens — Neural GitHub Repository Explorer" />
     <meta property="og:description" content="Turns any public GitHub repo into an interactive D3.js force-directed neural graph with live file breakdowns and personalized onboarding paths." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:opsz,wght@14..32,400..600&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-[#0B0F17] text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-100">
+  <body class="bg-[var(--color-canvas)] text-[var(--color-ink)] selection:bg-[var(--color-info-fill)] selection:text-[var(--color-on-info)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

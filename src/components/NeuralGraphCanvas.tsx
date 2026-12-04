@@ -35,6 +35,7 @@ interface NeuralGraphCanvasProps {
   callPath: CallPathResponse | null;
   activeCallPathStepIndex: number;
   focusTrigger: { nodeId: string; nonce: number } | null;
+  isDark?: boolean;
   onSelectNode: (node: GraphNode) => void;
   onClearOverlay?: () => void;
 }
@@ -56,18 +57,18 @@ interface SimLink extends d3.SimulationLinkDatum<SimNode> {
   weight: number;
 }
 
-const ROLE_COLORS: Record<NodeRole, string> = {
-  root: '#F8FAFC',
-  directory: '#64748B',
-  entry: '#38BDF8',
-  api: '#34D399',
-  core: '#818CF8',
-  ui: '#FBBF24',
-  config: '#2DD4BF',
-  docs: '#CBD5E1',
-  test: '#FB7185',
-  asset: '#94A3B8',
-};
+const getRoleColors = (isDark: boolean): Record<NodeRole, string> => ({
+  root: isDark ? '#F4F4F2' : '#111111',
+  directory: isDark ? '#8F8F8A' : '#6B6B6B',
+  entry: isDark ? '#4193F5' : '#0070E0',
+  api: isDark ? '#22C55E' : '#15B042',
+  core: isDark ? '#818CF8' : '#4F46E5',
+  ui: isDark ? '#F59E0B' : '#D97706',
+  config: isDark ? '#2DD4BF' : '#0D9488',
+  docs: isDark ? '#A1A1AA' : '#52525B',
+  test: isDark ? '#F97066' : '#D92D20',
+  asset: isDark ? '#71717A' : '#8A8A8A',
+});
 
 const ROLE_LABELS: Record<NodeRole, string> = {
   root: 'Repository Root',
@@ -94,6 +95,7 @@ export function NeuralGraphCanvas({
   callPath,
   activeCallPathStepIndex,
   focusTrigger,
+  isDark = false,
   onSelectNode,
   onClearOverlay,
 }: NeuralGraphCanvasProps) {
@@ -108,11 +110,16 @@ export function NeuralGraphCanvas({
   const [angles, setAngles] = useState({ yaw: 0.34, pitch: -0.22 });
   const [zoomScale, setZoomScale] = useState(1);
 
+  const roleColors = useMemo(() => getRoleColors(isDark), [isDark]);
+
   const anglesRef = useRef(angles);
   anglesRef.current = angles;
 
   const is3DRef = useRef(is3DMode);
   is3DRef.current = is3DMode;
+
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
 
   const selectedIdRef = useRef(selectedNodeId);
   selectedIdRef.current = selectedNodeId;
@@ -196,24 +203,13 @@ export function NeuralGraphCanvas({
     const height = containerEl.clientHeight || 680;
     const cx = width / 2;
     const cy = height / 2;
+    const dark = isDarkRef.current;
+    const colors = getRoleColors(dark);
 
     const svg = d3.select(svgEl);
     svg.selectAll('*').remove();
 
-    // Defs: subtle glow filter and arrow marker for import edges
     const defs = svg.append('defs');
-
-    const glow = defs
-      .append('filter')
-      .attr('id', 'neural-glow')
-      .attr('x', '-40%')
-      .attr('y', '-40%')
-      .attr('width', '180%')
-      .attr('height', '180%');
-    glow.append('feGaussianBlur').attr('stdDeviation', '3.5').attr('result', 'blur');
-    const merge = glow.append('feMerge');
-    merge.append('feMergeNode').attr('in', 'blur');
-    merge.append('feMergeNode').attr('in', 'SourceGraphic');
 
     defs
       .append('marker')
@@ -226,23 +222,31 @@ export function NeuralGraphCanvas({
       .attr('orient', 'auto')
       .append('path')
       .attr('d', 'M0,-3.5L7,0L0,3.5')
-      .attr('fill', 'rgba(56, 189, 248, 0.72)');
+      .attr('fill', dark ? 'rgba(65, 147, 245, 0.72)' : 'rgba(0, 112, 224, 0.68)');
 
-    // Root zoom group
     const rootGroup = svg.append('g').attr('class', 'graph-viewport');
 
-    // Subtle spatial depth rings around center
+    // Architectural blueprint spatial rings & crosshairs around center
     const ringsGroup = rootGroup.append('g').attr('class', 'spatial-rings').attr('pointer-events', 'none');
     [140, 270, 400].forEach((radius) => {
       ringsGroup
         .append('circle')
+        .attr('class', 'spatial-ring')
         .attr('cx', cx)
         .attr('cy', cy)
         .attr('r', radius)
         .attr('fill', 'none')
-        .attr('stroke', 'rgba(148, 163, 184, 0.06)')
-        .attr('stroke-dasharray', '3 6');
+        .attr('stroke', dark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(17, 17, 17, 0.07)')
+        .attr('stroke-dasharray', '3 5');
     });
+
+    // Subtle blueprint crosshair at center
+    ringsGroup
+      .append('path')
+      .attr('class', 'spatial-crosshair')
+      .attr('d', `M${cx - 10},${cy} H${cx + 10} M${cx},${cy - 10} V${cy + 10}`)
+      .attr('stroke', dark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(17, 17, 17, 0.12)')
+      .attr('stroke-width', 1);
 
     const edgesGroup = rootGroup.append('g').attr('class', 'neural-edges');
     const blastArcsGroup = rootGroup.append('g').attr('class', 'blast-arcs').attr('pointer-events', 'none');
@@ -292,7 +296,13 @@ export function NeuralGraphCanvas({
       .attr('fill', 'none')
       .attr('stroke-linecap', 'round')
       .attr('stroke', (d) =>
-        d.kind === 'import' ? 'rgba(56, 189, 248, 0.34)' : 'rgba(148, 163, 184, 0.17)'
+        d.kind === 'import'
+          ? dark
+            ? 'rgba(65, 147, 245, 0.36)'
+            : 'rgba(0, 112, 224, 0.34)'
+          : dark
+          ? 'rgba(255, 255, 255, 0.14)'
+          : 'rgba(17, 17, 17, 0.14)'
       )
       .attr('stroke-width', (d) => (d.kind === 'import' ? 1.35 : 0.9))
       .attr('stroke-dasharray', (d) => (d.kind === 'import' ? '4 3' : 'none'))
@@ -312,41 +322,52 @@ export function NeuralGraphCanvas({
       .attr('r', (d) => nodeRadius(d) + 5)
       .attr('fill', 'none')
       .attr('stroke', 'transparent')
-      .attr('stroke-width', 1.5);
+      .attr('stroke-width', 1.75);
 
     // Primary neuron body
     nodeSelection
       .append('circle')
       .attr('class', 'node-core')
       .attr('r', (d) => nodeRadius(d))
-      .attr('fill', (d) => (d.role === 'directory' ? '#0F172A' : ROLE_COLORS[d.role]))
-      .attr('fill-opacity', (d) => (d.role === 'directory' ? 0.9 : 0.92))
-      .attr('stroke', (d) => (d.role === 'directory' ? ROLE_COLORS.directory : 'rgba(15, 23, 42, 0.85)'))
-      .attr('stroke-width', (d) => (d.role === 'directory' ? 1.8 : 1.2));
+      .attr('fill', (d) =>
+        d.role === 'directory' ? (dark ? '#111113' : '#FAFAFA') : colors[d.role]
+      )
+      .attr('fill-opacity', 0.96)
+      .attr('stroke', (d) =>
+        d.role === 'directory'
+          ? colors.directory
+          : dark
+          ? 'rgba(10, 10, 11, 0.9)'
+          : '#FFFFFF'
+      )
+      .attr('stroke-width', (d) => (d.role === 'directory' ? 1.6 : 1.5));
 
-    // Onboarding step number badge inside node if part of active path
+    // Step / alert badge inside node when active in a trace or path
     nodeSelection
       .append('text')
       .attr('class', 'node-step-num')
       .attr('text-anchor', 'middle')
       .attr('dy', '0.35em')
-      .attr('font-family', 'JetBrains Mono, monospace')
+      .attr('font-family', 'Geist Mono, ui-monospace, monospace')
       .attr('font-size', '9px')
-      .attr('font-weight', '700')
-      .attr('fill', '#0B0F17')
+      .attr('font-weight', '600')
+      .attr('fill', '#FFFFFF')
       .attr('pointer-events', 'none')
       .text('');
 
-    // Crisp node label
+    // Crisp node label with canvas-colored paint-order halo for AA readability
     nodeSelection
       .append('text')
       .attr('class', 'node-label')
       .attr('x', (d) => nodeRadius(d) + 6)
       .attr('dy', '0.32em')
-      .attr('font-family', 'JetBrains Mono, monospace')
+      .attr('font-family', 'Geist Mono, ui-monospace, monospace')
       .attr('font-size', (d) => (d.role === 'root' ? '12px' : '10.5px'))
-      .attr('font-weight', (d) => (d.role === 'root' || d.role === 'entry' ? '600' : '400'))
-      .attr('fill', '#E2E8F0')
+      .attr('font-weight', (d) => (d.role === 'root' || d.role === 'entry' ? '600' : '500'))
+      .attr('fill', dark ? '#F4F4F2' : '#111111')
+      .attr('stroke', dark ? '#0A0A0B' : '#FFFFFF')
+      .attr('stroke-width', 3)
+      .attr('paint-order', 'stroke')
       .attr('pointer-events', 'none')
       .text((d) => d.name);
 
@@ -371,10 +392,8 @@ export function NeuralGraphCanvas({
         const dy = n.y - cy;
         const dz = n.z;
 
-        // Rotate around Y axis (yaw)
         const x1 = dx * cosY - dz * sinY;
         const z1 = dx * sinY + dz * cosY;
-        // Rotate around X axis (pitch)
         const y2 = dy * cosP - z1 * sinP;
         const z2 = dy * sinP + z1 * cosP;
 
@@ -385,10 +404,12 @@ export function NeuralGraphCanvas({
         n.projScale = scale;
       }
 
-      // Depth-sort SVG elements so foreground neurons render above background ones
       nodeSelection.sort((a, b) => a.projZ - b.projZ);
 
-      nodeSelection.attr('transform', (d) => `translate(${d.projX.toFixed(2)}, ${d.projY.toFixed(2)}) scale(${d.projScale.toFixed(3)})`);
+      nodeSelection.attr(
+        'transform',
+        (d) => `translate(${d.projX.toFixed(2)}, ${d.projY.toFixed(2)}) scale(${d.projScale.toFixed(3)})`
+      );
 
       linkSelection.attr('d', (d) => {
         const s = d.source as SimNode;
@@ -405,7 +426,6 @@ export function NeuralGraphCanvas({
         return `M${s.projX.toFixed(1)},${s.projY.toFixed(1)} L${t.projX.toFixed(1)},${t.projY.toFixed(1)}`;
       });
 
-      // Update onboarding trail polyline if present
       onboardingPathGroup.selectAll<SVGPathElement, SimNode[]>('path.trail-line').attr('d', (pts) => {
         if (pts.length < 2) return '';
         let pathStr = `M${pts[0].projX.toFixed(1)},${pts[0].projY.toFixed(1)}`;
@@ -421,7 +441,6 @@ export function NeuralGraphCanvas({
         return pathStr;
       });
 
-      // Update blast-radius arcs if present
       blastArcsGroup
         .selectAll<SVGPathElement, { s: SimNode; t: SimNode; severity: 'critical' | 'warning' }>('path.blast-arc')
         .attr('d', (item) => {
@@ -432,7 +451,6 @@ export function NeuralGraphCanvas({
           return `M${item.s.projX.toFixed(1)},${item.s.projY.toFixed(1)} Q${(mx - dy * 0.16).toFixed(1)},${(my + dx * 0.16).toFixed(1)} ${item.t.projX.toFixed(1)},${item.t.projY.toFixed(1)}`;
         });
 
-      // Update traced call-path polyline if present
       callPathGroup.selectAll<SVGPathElement, SimNode[]>('path.call-line').attr('d', (pts) => {
         if (pts.length < 2) return '';
         let pathStr = `M${pts[0].projX.toFixed(1)},${pts[0].projY.toFixed(1)}`;
@@ -451,7 +469,6 @@ export function NeuralGraphCanvas({
 
     renderPositionsRef.current = projectAllNodes;
 
-    // Force simulation
     const simulation = d3
       .forceSimulation<SimNode>(simNodes)
       .force(
@@ -466,7 +483,10 @@ export function NeuralGraphCanvas({
           })
           .strength((d) => (d.kind === 'import' ? 0.25 : 0.72))
       )
-      .force('charge', d3.forceManyBody<SimNode>().strength((d) => (d.role === 'root' ? -520 : d.role === 'directory' ? -240 : -135)))
+      .force(
+        'charge',
+        d3.forceManyBody<SimNode>().strength((d) => (d.role === 'root' ? -520 : d.role === 'directory' ? -240 : -135))
+      )
       .force('center', d3.forceCenter(cx, cy))
       .force('x', d3.forceX<SimNode>(cx).strength(0.04))
       .force('y', d3.forceY<SimNode>(cy).strength(0.04))
@@ -479,12 +499,10 @@ export function NeuralGraphCanvas({
 
     simulationRef.current = simulation;
 
-    // Zoom & pan
     const zoomBehavior = d3
       .zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.25, 4.5])
       .filter((event) => {
-        // Always allow wheel zoom; allow drag-pan only in pan mode and when not holding Shift
         if (event.type === 'wheel') return true;
         if (event.shiftKey) return false;
         return !containerEl.dataset.orbitMode || containerEl.dataset.orbitMode !== 'true';
@@ -493,13 +511,12 @@ export function NeuralGraphCanvas({
         rootGroup.attr('transform', event.transform.toString());
         zoomLevelRef.current = event.transform.k;
         setZoomScale(Number(event.transform.k.toFixed(2)));
-        // Reveal leaf labels on zoom in
         nodeSelection.selectAll<SVGTextElement, SimNode>('text.node-label').style('opacity', (d) => {
           if (d.id === selectedIdRef.current || d.role === 'root' || d.role === 'entry' || (d.role === 'directory' && d.depth <= 1)) {
             return '1';
           }
-          if (event.transform.k > 1.35) return '0.9';
-          if (event.transform.k > 0.95 && d.degree >= 3) return '0.75';
+          if (event.transform.k > 1.35) return '0.94';
+          if (event.transform.k > 0.95 && d.degree >= 3) return '0.82';
           return '0';
         });
       });
@@ -507,7 +524,6 @@ export function NeuralGraphCanvas({
     svg.call(zoomBehavior);
     zoomBehaviorRef.current = zoomBehavior;
 
-    // Drag individual nodes
     const dragBehavior = d3
       .drag<SVGGElement, SimNode>()
       .on('start', (event, d) => {
@@ -540,7 +556,6 @@ export function NeuralGraphCanvas({
         setHoveredNode(null);
       });
 
-    // Initial zoom fit slightly
     svg.call(zoomBehavior.transform, d3.zoomIdentity.translate(0, 0).scale(0.95));
 
     return () => {
@@ -548,14 +563,12 @@ export function NeuralGraphCanvas({
     };
   }, [nodes, links]);
 
-  // Sync orbit mode dataset attribute for d3.zoom filter
   useEffect(() => {
     if (containerRef.current) {
       containerRef.current.dataset.orbitMode = interactionMode === 'orbit' ? 'true' : 'false';
     }
   }, [interactionMode]);
 
-  // Pause / resume physics
   useEffect(() => {
     const sim = simulationRef.current;
     if (!sim) return;
@@ -566,9 +579,13 @@ export function NeuralGraphCanvas({
     }
   }, [isPhysicsPaused]);
 
-  // Auto-orbit gentle 3D rotation
   useEffect(() => {
     if (!autoOrbit || !is3DMode) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
     let rafId = 0;
     const tick = () => {
       setAngles((prev) => ({
@@ -581,16 +598,16 @@ export function NeuralGraphCanvas({
     return () => cancelAnimationFrame(rafId);
   }, [autoOrbit, is3DMode]);
 
-  // Re-project whenever 3D toggle or angles change
   useEffect(() => {
     renderPositionsRef.current?.();
   }, [angles, is3DMode]);
 
-  // Highlight selected node, search filters, blast-radius, call-path trace, and onboarding trajectory
+  // Highlight selected node, theme colors, filters, blast-radius, call-path trace, and onboarding trajectory
   useEffect(() => {
     const svgEl = svgRef.current;
     if (!svgEl) return;
     const svg = d3.select(svgEl);
+    const colors = getRoleColors(isDark);
 
     const connectedToSelected = new Set<string>();
     if (selectedNodeId) {
@@ -608,15 +625,27 @@ export function NeuralGraphCanvas({
     const hasActiveFilter = activeRoleFilter !== 'all' || searchQuery.trim().length > 0;
 
     svg
+      .selectAll<SVGCircleElement, unknown>('circle.spatial-ring')
+      .attr('stroke', isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(17, 17, 17, 0.07)');
+
+    svg
+      .selectAll<SVGPathElement, unknown>('path.spatial-crosshair')
+      .attr('stroke', isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(17, 17, 17, 0.12)');
+
+    svg
+      .selectAll<SVGPathElement, unknown>('#import-arrow path')
+      .attr('fill', isDark ? 'rgba(65, 147, 245, 0.72)' : 'rgba(0, 112, 224, 0.68)');
+
+    svg
       .selectAll<SVGGElement, SimNode>('g.node-item')
       .transition()
-      .duration(180)
+      .duration(160)
       .style('opacity', (d) => {
         if (hasBlast) {
-          return blastLookup.has(d.id) ? '1' : '0.15';
+          return blastLookup.has(d.id) ? '1' : '0.16';
         }
         if (hasCallPath) {
-          return callPathStepMap.has(d.id) ? '1' : '0.15';
+          return callPathStepMap.has(d.id) ? '1' : '0.16';
         }
         if (selectedNodeId) {
           if (connectedToSelected.has(d.id)) return '1';
@@ -627,7 +656,7 @@ export function NeuralGraphCanvas({
           return matchedNodeIds.has(d.id) ? '1' : '0.14';
         }
         if (is3DMode) {
-          const depthAlpha = 0.55 + Math.max(0, Math.min(0.45, (d.projZ + 180) / 400));
+          const depthAlpha = 0.58 + Math.max(0, Math.min(0.42, (d.projZ + 180) / 400));
           return depthAlpha.toFixed(2);
         }
         return '1';
@@ -638,25 +667,24 @@ export function NeuralGraphCanvas({
       .attr('stroke', (d) => {
         if (hasBlast) {
           const bStatus = blastLookup.get(d.id);
-          if (bStatus === 'epicenter') return '#EF4444';
-          if (bStatus === 'critical') return '#EF4444';
-          if (bStatus === 'warning') return '#F59E0B';
+          if (bStatus === 'epicenter' || bStatus === 'critical') return '#D92D20';
+          if (bStatus === 'warning') return '#D97706';
           return 'transparent';
         }
         if (hasCallPath) {
-          if (d.id === activeCallPathFile) return '#F8FAFC';
-          if (callPathStepMap.has(d.id)) return '#22D3EE';
+          if (d.id === activeCallPathFile) return isDark ? '#F4F4F2' : '#111111';
+          if (callPathStepMap.has(d.id)) return isDark ? '#4193F5' : '#0070E0';
           return 'transparent';
         }
-        if (d.id === selectedNodeId) return '#38BDF8';
-        if (d.id === activeOnboardingFile) return '#F59E0B';
-        if (onboardingStepMap.has(d.id)) return 'rgba(245, 158, 11, 0.55)';
+        if (d.id === selectedNodeId) return isDark ? '#4193F5' : '#0070E0';
+        if (d.id === activeOnboardingFile) return '#D97706';
+        if (onboardingStepMap.has(d.id)) return 'rgba(217, 119, 6, 0.55)';
         return 'transparent';
       })
       .attr('stroke-width', (d) => {
-        if (hasBlast && blastLookup.has(d.id)) return blastLookup.get(d.id) === 'epicenter' ? 3 : 2.2;
-        if (hasCallPath && callPathStepMap.has(d.id)) return d.id === activeCallPathFile ? 2.8 : 2;
-        return d.id === selectedNodeId || d.id === activeOnboardingFile ? 2.2 : 1.4;
+        if (hasBlast && blastLookup.has(d.id)) return blastLookup.get(d.id) === 'epicenter' ? 2.8 : 2;
+        if (hasCallPath && callPathStepMap.has(d.id)) return d.id === activeCallPathFile ? 2.6 : 1.8;
+        return d.id === selectedNodeId || d.id === activeOnboardingFile ? 2.2 : 1.5;
       });
 
     svg
@@ -664,53 +692,61 @@ export function NeuralGraphCanvas({
       .attr('fill', (d) => {
         if (hasBlast) {
           const bStatus = blastLookup.get(d.id);
-          if (bStatus === 'epicenter' || bStatus === 'critical') return '#EF4444';
-          if (bStatus === 'warning') return '#F59E0B';
+          if (bStatus === 'epicenter' || bStatus === 'critical') return '#D92D20';
+          if (bStatus === 'warning') return '#D97706';
         }
         if (hasCallPath && callPathStepMap.has(d.id)) {
-          return d.id === activeCallPathFile ? '#22D3EE' : '#0EA5E9';
+          return d.id === activeCallPathFile ? (isDark ? '#4193F5' : '#0070E0') : isDark ? '#2563EB' : '#005FC2';
         }
-        return d.role === 'directory' ? '#0F172A' : ROLE_COLORS[d.role];
+        return d.role === 'directory' ? (isDark ? '#111113' : '#FAFAFA') : colors[d.role];
       })
-      .attr('filter', (d) => {
-        if (hasBlast && blastLookup.has(d.id)) return 'url(#neural-glow)';
-        if (hasCallPath && callPathStepMap.has(d.id)) return 'url(#neural-glow)';
-        if (d.id === selectedNodeId || d.id === activeOnboardingFile || d.role === 'entry') {
-          return 'url(#neural-glow)';
+      .attr('stroke', (d) => {
+        if (d.role === 'directory' && !(hasBlast && blastLookup.has(d.id)) && !(hasCallPath && callPathStepMap.has(d.id))) {
+          return colors.directory;
         }
-        return null;
+        return isDark ? '#0A0A0B' : '#FFFFFF';
       });
 
-    svg.selectAll<SVGTextElement, SimNode>('text.node-step-num').text((d) => {
-      if (hasCallPath) {
-        const cNum = callPathStepMap.get(d.id);
-        return cNum ? String(cNum) : '';
-      }
-      if (hasBlast) {
-        return blastLookup.get(d.id) === 'epicenter' ? '!' : '';
-      }
-      const stepNum = onboardingStepMap.get(d.id);
-      return stepNum ? String(stepNum) : '';
-    });
+    svg
+      .selectAll<SVGTextElement, SimNode>('text.node-step-num')
+      .attr('fill', (d) => {
+        if (!hasBlast && !hasCallPath && d.role === 'root' && isDark) return '#0A0A0B';
+        return '#FFFFFF';
+      })
+      .text((d) => {
+        if (hasCallPath) {
+          const cNum = callPathStepMap.get(d.id);
+          return cNum ? String(cNum) : '';
+        }
+        if (hasBlast) {
+          return blastLookup.get(d.id) === 'epicenter' ? '!' : '';
+        }
+        const stepNum = onboardingStepMap.get(d.id);
+        return stepNum ? String(stepNum) : '';
+      });
 
-    svg.selectAll<SVGTextElement, SimNode>('text.node-label').style('opacity', (d) => {
-      if (hasBlast && blastLookup.has(d.id)) return '1';
-      if (hasCallPath && callPathStepMap.has(d.id)) return '1';
-      if (
-        d.id === selectedNodeId ||
-        d.id === activeOnboardingFile ||
-        onboardingStepMap.has(d.id) ||
-        d.role === 'root' ||
-        d.role === 'entry' ||
-        (d.role === 'directory' && d.depth <= 1)
-      ) {
-        return '1';
-      }
-      if (searchQuery.trim() && matchedNodeIds.has(d.id)) return '1';
-      if (selectedNodeId && connectedToSelected.has(d.id)) return '0.95';
-      if (zoomLevelRef.current > 1.35) return '0.88';
-      return '0';
-    });
+    svg
+      .selectAll<SVGTextElement, SimNode>('text.node-label')
+      .attr('fill', isDark ? '#F4F4F2' : '#111111')
+      .attr('stroke', isDark ? '#0A0A0B' : '#FFFFFF')
+      .style('opacity', (d) => {
+        if (hasBlast && blastLookup.has(d.id)) return '1';
+        if (hasCallPath && callPathStepMap.has(d.id)) return '1';
+        if (
+          d.id === selectedNodeId ||
+          d.id === activeOnboardingFile ||
+          onboardingStepMap.has(d.id) ||
+          d.role === 'root' ||
+          d.role === 'entry' ||
+          (d.role === 'directory' && d.depth <= 1)
+        ) {
+          return '1';
+        }
+        if (searchQuery.trim() && matchedNodeIds.has(d.id)) return '1';
+        if (selectedNodeId && connectedToSelected.has(d.id)) return '0.96';
+        if (zoomLevelRef.current > 1.35) return '0.92';
+        return '0';
+      });
 
     svg
       .selectAll<SVGPathElement, SimLink>('g.neural-edges path')
@@ -722,21 +758,33 @@ export function NeuralGraphCanvas({
           const tBlast = blastLookup.get(tId);
           if (sBlast && tBlast) {
             return sBlast === 'critical' || tBlast === 'critical' || sBlast === 'epicenter' || tBlast === 'epicenter'
-              ? 'rgba(239, 68, 68, 0.82)'
-              : 'rgba(245, 158, 11, 0.72)';
+              ? 'rgba(217, 45, 32, 0.85)'
+              : 'rgba(217, 119, 6, 0.78)';
           }
-          return 'rgba(148, 163, 184, 0.08)';
+          return isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(17, 17, 17, 0.06)';
         }
         if (hasCallPath) {
           if (callPathStepMap.has(sId) && callPathStepMap.has(tId)) {
-            return 'rgba(34, 211, 238, 0.75)';
+            return isDark ? 'rgba(65, 147, 245, 0.85)' : 'rgba(0, 112, 224, 0.85)';
           }
-          return 'rgba(148, 163, 184, 0.08)';
+          return isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(17, 17, 17, 0.06)';
         }
         if (selectedNodeId && (sId === selectedNodeId || tId === selectedNodeId)) {
-          return d.kind === 'import' ? 'rgba(56, 189, 248, 0.92)' : 'rgba(226, 232, 240, 0.62)';
+          return d.kind === 'import'
+            ? isDark
+              ? 'rgba(65, 147, 245, 0.95)'
+              : 'rgba(0, 112, 224, 0.95)'
+            : isDark
+            ? 'rgba(244, 244, 242, 0.52)'
+            : 'rgba(17, 17, 17, 0.45)';
         }
-        return d.kind === 'import' ? 'rgba(56, 189, 248, 0.28)' : 'rgba(148, 163, 184, 0.14)';
+        return d.kind === 'import'
+          ? isDark
+            ? 'rgba(65, 147, 245, 0.34)'
+            : 'rgba(0, 112, 224, 0.32)'
+          : isDark
+          ? 'rgba(255, 255, 255, 0.14)'
+          : 'rgba(17, 17, 17, 0.14)';
       })
       .attr('stroke-width', (d) => {
         const sId = typeof d.source === 'string' ? d.source : d.source.id;
@@ -746,18 +794,18 @@ export function NeuralGraphCanvas({
         if (selectedNodeId && (sId === selectedNodeId || tId === selectedNodeId)) {
           return d.kind === 'import' ? 2.2 : 1.5;
         }
-        return d.kind === 'import' ? 1.2 : 0.85;
+        return d.kind === 'import' ? 1.25 : 0.9;
       })
       .style('opacity', (d) => {
         const sId = typeof d.source === 'string' ? d.source : d.source.id;
         const tId = typeof d.target === 'string' ? d.target : d.target.id;
-        if (hasBlast) return blastLookup.has(sId) && blastLookup.has(tId) ? '1' : '0.15';
-        if (hasCallPath) return callPathStepMap.has(sId) && callPathStepMap.has(tId) ? '1' : '0.15';
+        if (hasBlast) return blastLookup.has(sId) && blastLookup.has(tId) ? '1' : '0.18';
+        if (hasCallPath) return callPathStepMap.has(sId) && callPathStepMap.has(tId) ? '1' : '0.18';
         if (!selectedNodeId) return '1';
-        return sId === selectedNodeId || tId === selectedNodeId ? '1' : '0.2';
+        return sId === selectedNodeId || tId === selectedNodeId ? '1' : '0.22';
       });
 
-    // Render Blast-Radius radial arcs from epicenters to impacted files
+    // Render Blast-Radius radial arcs
     const blastArcsGroup = svg.select<SVGGElement>('g.blast-arcs');
     blastArcsGroup.selectAll('*').remove();
     if (hasBlast && blastRadius) {
@@ -789,15 +837,14 @@ export function NeuralGraphCanvas({
           .join('path')
           .attr('class', 'blast-arc')
           .attr('fill', 'none')
-          .attr('stroke', (d) => (d.severity === 'critical' ? '#EF4444' : '#F59E0B'))
+          .attr('stroke', (d) => (d.severity === 'critical' ? '#D92D20' : '#D97706'))
           .attr('stroke-width', (d) => (d.severity === 'critical' ? 2.1 : 1.5))
-          .attr('stroke-opacity', 0.85)
-          .attr('stroke-dasharray', '5 4')
-          .attr('filter', 'url(#neural-glow)');
+          .attr('stroke-opacity', 0.88)
+          .attr('stroke-dasharray', '5 4');
       }
     }
 
-    // Render active onboarding trajectory line (hidden if blast or callPath overlay is active)
+    // Render active onboarding trajectory
     const trailGroup = svg.select<SVGGElement>('g.onboarding-trail');
     trailGroup.selectAll('*').remove();
     if (!hasBlast && !hasCallPath && activeOnboardingPath && activeOnboardingPath.steps.length >= 2) {
@@ -813,15 +860,14 @@ export function NeuralGraphCanvas({
           .join('path')
           .attr('class', 'trail-line')
           .attr('fill', 'none')
-          .attr('stroke', '#F59E0B')
+          .attr('stroke', '#D97706')
           .attr('stroke-width', 2.2)
-          .attr('stroke-opacity', 0.85)
-          .attr('stroke-dasharray', '6 4')
-          .attr('filter', 'url(#neural-glow)');
+          .attr('stroke-opacity', 0.88)
+          .attr('stroke-dasharray', '6 4');
       }
     }
 
-    // Render traced Call-Path glowing trajectory & traveling pulse dot
+    // Render traced Call-Path trajectory & traveling pulse
     const callPathGroup = svg.select<SVGGElement>('g.call-trail');
     callPathGroup.selectAll('*').remove();
     let pulseRafId = 0;
@@ -833,17 +879,17 @@ export function NeuralGraphCanvas({
         .filter((n): n is SimNode => Boolean(n));
 
       if (stepNodes.length >= 2) {
+        const strokeColor = isDark ? '#4193F5' : '#0070E0';
         const pathSel = callPathGroup
           .selectAll<SVGPathElement, SimNode[]>('path.call-line')
           .data([stepNodes])
           .join('path')
           .attr('class', 'call-line')
           .attr('fill', 'none')
-          .attr('stroke', '#22D3EE')
-          .attr('stroke-width', 2.8)
+          .attr('stroke', strokeColor)
+          .attr('stroke-width', 2.6)
           .attr('stroke-opacity', 0.92)
-          .attr('stroke-linecap', 'round')
-          .attr('filter', 'url(#neural-glow)');
+          .attr('stroke-linecap', 'round');
 
         renderPositionsRef.current?.();
 
@@ -857,10 +903,9 @@ export function NeuralGraphCanvas({
             .append('circle')
             .attr('class', 'call-pulse')
             .attr('r', 4.5)
-            .attr('fill', '#F8FAFC')
-            .attr('stroke', '#22D3EE')
-            .attr('stroke-width', 2)
-            .attr('filter', 'url(#neural-glow)');
+            .attr('fill', '#FFFFFF')
+            .attr('stroke', strokeColor)
+            .attr('stroke-width', 2.2);
 
           const startTime = performance.now();
           const animatePulse = (now: number) => {
@@ -896,9 +941,10 @@ export function NeuralGraphCanvas({
     callPathStepMap,
     activeCallPathFile,
     is3DMode,
+    isDark,
   ]);
 
-  // Smoothly pan & zoom camera to a focused node when triggered
+  // Smoothly pan & zoom camera to a focused node
   useEffect(() => {
     if (!focusTrigger) return;
     const svgEl = svgRef.current;
@@ -917,12 +963,11 @@ export function NeuralGraphCanvas({
 
     d3.select(svgEl)
       .transition()
-      .duration(480)
+      .duration(420)
       .ease(d3.easeCubicOut)
       .call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
   }, [focusTrigger]);
 
-  // 3D Orbit pointer drag handler on the container when in Orbit mode or holding Shift
   const orbitDragRef = useRef<{ active: boolean; lastX: number; lastY: number }>({
     active: false,
     lastX: 0,
@@ -956,7 +1001,7 @@ export function NeuralGraphCanvas({
     const svgEl = svgRef.current;
     const zoomBehavior = zoomBehaviorRef.current;
     if (!svgEl || !zoomBehavior) return;
-    d3.select(svgEl).transition().duration(220).call(zoomBehavior.scaleBy, factor);
+    d3.select(svgEl).transition().duration(200).call(zoomBehavior.scaleBy, factor);
   };
 
   const handleResetView = () => {
@@ -967,7 +1012,7 @@ export function NeuralGraphCanvas({
     setAutoOrbit(false);
     d3.select(svgEl)
       .transition()
-      .duration(360)
+      .duration(300)
       .call(zoomBehavior.transform, d3.zoomIdentity.translate(0, 0).scale(0.95));
   };
 
@@ -978,63 +1023,75 @@ export function NeuralGraphCanvas({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
-      className={`relative h-full w-full overflow-hidden bg-[#0B0F17] select-none ${
+      className={`blueprint-grid relative h-full w-full overflow-hidden select-none touch-none ${
         interactionMode === 'orbit' && is3DMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
       }`}
-      style={{
-        backgroundImage:
-          'radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.065) 0%, rgba(15, 23, 42, 0.35) 52%, rgba(11, 15, 23, 1) 100%)',
-      }}
     >
-      <svg ref={svgRef} className="h-full w-full block" />
+      <svg
+        ref={svgRef}
+        className="h-full w-full block"
+        role="img"
+        aria-label="Interactive repository dependency and architecture graph"
+      />
 
       {/* Top-left active overlay banner or hovered node readout */}
-      <div className="pointer-events-none absolute top-4 left-4 z-10 flex flex-col gap-2 max-w-md">
+      <div className="pointer-events-none absolute top-4 left-4 right-4 sm:right-auto z-10 flex flex-col gap-2 sm:max-w-md">
         {(blastRadius || callPath) && (
-          <div className="pointer-events-auto flex items-center justify-between gap-3 border border-white/10 bg-[#111827]/95 px-3.5 py-2 backdrop-blur-sm rounded-lg">
+          <div className="glass-chrome pointer-events-auto flex items-center justify-between gap-3 px-3 py-2 rounded-[12px]">
             {blastRadius ? (
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="font-semibold text-rose-400">Blast Radius Active</span>
-                <span className="text-slate-500" aria-hidden="true">·</span>
-                <span className="text-rose-300">Red: Critical</span>
-                <span className="text-slate-500" aria-hidden="true">·</span>
-                <span className="text-amber-300">Amber: Medium</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex h-5 items-center rounded-[6px] bg-[var(--color-danger-fill)] px-2 text-xs font-medium text-[var(--color-on-danger)]">
+                  Blast radius active
+                </span>
+                <span className="inline-flex h-5 items-center gap-1.5 rounded-[6px] bg-[var(--color-surface-2)] px-2 text-xs font-medium text-[var(--color-ink)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-danger)]" />
+                  Critical
+                </span>
+                <span className="inline-flex h-5 items-center gap-1.5 rounded-[6px] bg-[var(--color-warning-fill)] px-2 text-xs font-medium text-[var(--color-on-warning)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-warning)]" />
+                  Medium
+                </span>
               </div>
             ) : callPath ? (
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="font-semibold text-cyan-300">Call Path Lit</span>
-                <span className="text-slate-500" aria-hidden="true">·</span>
-                <span className="text-slate-300 tabular-nums">{callPath.steps.length} steps</span>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="inline-flex h-5 items-center rounded-[6px] bg-[var(--color-info-fill)] px-2 text-xs font-medium text-[var(--color-on-info)]">
+                  Call path lit
+                </span>
+                <span className="text-[var(--color-ink-subtle)] tabular-nums font-medium">
+                  {callPath.steps.length} steps
+                </span>
               </div>
             ) : null}
             {onClearOverlay && (
               <button
                 type="button"
                 onClick={onClearOverlay}
-                className="p-1 text-slate-400 hover:text-white rounded transition-colors"
+                className="ui-control flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--color-ink-subtle)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-ink-strong)]"
                 aria-label="Clear graph overlay"
                 title="Clear overlay"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             )}
           </div>
         )}
 
         {hoveredNode && (
-          <div className="border border-white/10 bg-[#111827]/95 px-3.5 py-2.5 backdrop-blur-sm rounded-lg">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
+          <div className="glass-chrome px-3 py-2 rounded-[12px]">
+            <div className="flex items-center gap-2 text-xs text-[var(--color-ink-subtle)]">
               <span
                 className="inline-block h-2 w-2 rounded-full shrink-0"
-                style={{ backgroundColor: ROLE_COLORS[hoveredNode.role] }}
+                style={{ backgroundColor: roleColors[hoveredNode.role] }}
               />
-              <span className="font-medium text-slate-200">{ROLE_LABELS[hoveredNode.role]}</span>
+              <span className="font-medium text-[var(--color-ink-strong)]">
+                {ROLE_LABELS[hoveredNode.role]}
+              </span>
               <span aria-hidden="true">·</span>
               <span>{hoveredNode.language}</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{hoveredNode.degree} connections</span>
+              <span className="tabular-nums">{hoveredNode.degree} links</span>
             </div>
-            <div className="mt-1 font-mono text-xs text-sky-300 truncate">
+            <div className="mt-0.5 font-mono text-xs font-medium text-[var(--color-link)] truncate">
               {hoveredNode.path || hoveredNode.name}
             </div>
           </div>
@@ -1042,150 +1099,174 @@ export function NeuralGraphCanvas({
       </div>
 
       {/* Top-right compact legend */}
-      <div className="pointer-events-none absolute top-4 right-4 z-10 hidden xl:flex items-center gap-4 border border-white/10 bg-[#111827]/85 px-3.5 py-2 text-[11px] text-slate-400 backdrop-blur-sm rounded-lg">
+      <div className="glass-chrome pointer-events-none absolute top-4 right-4 z-10 hidden xl:flex items-center gap-4 px-3.5 py-2 text-xs font-medium text-[var(--color-ink-subtle)] rounded-[12px]">
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#38BDF8]" />
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: roleColors.entry }} />
           Entry
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#34D399]" />
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: roleColors.api }} />
           API
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#818CF8]" />
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: roleColors.core }} />
           Core
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#FBBF24]" />
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: roleColors.ui }} />
           UI
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#2DD4BF]" />
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: roleColors.config }} />
           Config
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full border border-[#64748B]" />
+          <span
+            className="h-2 w-2 rounded-full border"
+            style={{ borderColor: roleColors.directory }}
+          />
           Folder
         </span>
       </div>
 
-      {/* Bottom-left graph manipulation controls */}
-      <div className="absolute bottom-4 left-4 z-10 flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1 border border-white/10 bg-[#111827]/95 p-1 rounded-lg backdrop-blur-sm">
-          <button
-            type="button"
-            onClick={() => setInteractionMode('pan')}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              interactionMode === 'pan'
-                ? 'bg-slate-800 text-slate-100'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Pan and zoom canvas"
-          >
-            <Move className="h-3.5 w-3.5" />
-            Pan
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIs3DMode(true);
-              setInteractionMode('orbit');
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              interactionMode === 'orbit' && is3DMode
-                ? 'bg-sky-500/20 text-sky-300'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Drag to rotate 3D perspective (or hold Shift + Drag)"
-          >
-            <Orbit className="h-3.5 w-3.5" />
-            3D Orbit
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1 border border-white/10 bg-[#111827]/95 p-1 rounded-lg backdrop-blur-sm">
-          <button
-            type="button"
-            onClick={() => setIs3DMode((v) => !v)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              is3DMode ? 'bg-slate-800 text-sky-300' : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Toggle 3D perspective depth projection"
-          >
-            {is3DMode ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
-            {is3DMode ? '3D Depth' : 'Flat 2D'}
-          </button>
-          {is3DMode && (
+      {/* Bottom controls bar (responsive layout prevents overlap at 320-1440px) */}
+      <div className="pointer-events-none absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 z-10 flex flex-wrap items-end justify-between gap-2">
+        {/* Bottom-left manipulation modes */}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <div className="glass-chrome flex items-center gap-1 p-1 rounded-[12px]">
             <button
               type="button"
-              onClick={() => setAutoOrbit((v) => !v)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                autoOrbit ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+              aria-pressed={interactionMode === 'pan'}
+              onClick={() => setInteractionMode('pan')}
+              className={`ui-control flex h-9 sm:h-8 items-center gap-1.5 px-2.5 text-[13px] font-medium rounded-[8px] whitespace-nowrap shrink-0 ${
+                interactionMode === 'pan'
+                  ? 'bg-[var(--color-surface-2)] text-[var(--color-ink-strong)]'
+                  : 'text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
               }`}
-              title="Toggle gentle 3D auto-rotation"
+              title="Pan and zoom canvas"
             >
-              <Compass className="h-3.5 w-3.5" />
-              Auto-Rotate
+              <Move className="h-4 w-4" strokeWidth={1.75} />
+              <span>Pan</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={interactionMode === 'orbit' && is3DMode}
+              onClick={() => {
+                setIs3DMode(true);
+                setInteractionMode('orbit');
+              }}
+              className={`ui-control flex h-9 sm:h-8 items-center gap-1.5 px-2.5 text-[13px] font-medium rounded-[8px] whitespace-nowrap shrink-0 ${
+                interactionMode === 'orbit' && is3DMode
+                  ? 'bg-[var(--color-info-fill)] text-[var(--color-on-info)]'
+                  : 'text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+              }`}
+              title="Drag to rotate 3D perspective (or hold Shift + Drag)"
+            >
+              <Orbit className="h-4 w-4" strokeWidth={1.75} />
+              <span>3D Orbit</span>
+            </button>
+          </div>
+
+          <div className="glass-chrome flex items-center gap-1 p-1 rounded-[12px]">
+            <button
+              type="button"
+              aria-pressed={is3DMode}
+              onClick={() => setIs3DMode((v) => !v)}
+              className={`ui-control flex h-9 sm:h-8 items-center gap-1.5 px-2.5 text-[13px] font-medium rounded-[8px] whitespace-nowrap shrink-0 ${
+                is3DMode
+                  ? 'bg-[var(--color-surface-2)] text-[var(--color-ink-strong)]'
+                  : 'text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+              }`}
+              title="Toggle 3D perspective depth projection"
+            >
+              {is3DMode ? (
+                <Maximize2 className="h-4 w-4" strokeWidth={1.75} />
+              ) : (
+                <Minimize2 className="h-4 w-4" strokeWidth={1.75} />
+              )}
+              <span className="hidden sm:inline">{is3DMode ? '3D Depth' : 'Flat 2D'}</span>
+              <span className="sm:hidden">{is3DMode ? '3D' : '2D'}</span>
+            </button>
+            {is3DMode && (
+              <button
+                type="button"
+                aria-pressed={autoOrbit}
+                onClick={() => setAutoOrbit((v) => !v)}
+                className={`ui-control hidden sm:flex h-8 items-center gap-1.5 px-2.5 text-[13px] font-medium rounded-[8px] whitespace-nowrap shrink-0 ${
+                  autoOrbit
+                    ? 'bg-[var(--color-info-fill)] text-[var(--color-on-info)]'
+                    : 'text-[var(--color-ink-subtle)] hover:text-[var(--color-ink-strong)]'
+                }`}
+                title="Toggle gentle 3D auto-rotation"
+              >
+                <Compass className="h-4 w-4" strokeWidth={1.75} />
+                <span>Auto-Rotate</span>
+              </button>
+            )}
+            <button
+              type="button"
+              aria-pressed={isPhysicsPaused}
+              onClick={() => setIsPhysicsPaused((v) => !v)}
+              className="ui-control flex h-9 sm:h-8 items-center gap-1.5 px-2.5 text-[13px] font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-ink-strong)] rounded-[8px] whitespace-nowrap shrink-0"
+              title={isPhysicsPaused ? 'Resume force simulation' : 'Freeze force layout'}
+            >
+              {isPhysicsPaused ? (
+                <Play className="h-4 w-4" strokeWidth={1.75} />
+              ) : (
+                <Pause className="h-4 w-4" strokeWidth={1.75} />
+              )}
+              <span className="hidden sm:inline">{isPhysicsPaused ? 'Resume' : 'Freeze'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom-right zoom controls */}
+        <div className="glass-chrome pointer-events-auto flex items-center gap-1 p-1 rounded-[12px]">
+          <button
+            type="button"
+            onClick={() => handleZoomBy(1.28)}
+            className="ui-control flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center text-[var(--color-ink)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-ink-strong)] rounded-[8px]"
+            aria-label="Zoom in"
+            title="Zoom in"
+          >
+            <ZoomIn className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+          <span className="px-1.5 font-mono text-xs text-[var(--color-ink-subtle)] tabular-nums">
+            {Math.round(zoomScale * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => handleZoomBy(0.78)}
+            className="ui-control flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center text-[var(--color-ink)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-ink-strong)] rounded-[8px]"
+            aria-label="Zoom out"
+            title="Zoom out"
+          >
+            <ZoomOut className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+          <button
+            type="button"
+            onClick={handleResetView}
+            className="ui-control flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center text-[var(--color-ink)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-ink-strong)] rounded-[8px]"
+            aria-label="Reset camera"
+            title="Reset camera and 3D angle"
+          >
+            <RotateCcw className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+          {selectedNodeId && (
+            <button
+              type="button"
+              onClick={() => {
+                const found = nodes.find((n) => n.id === selectedNodeId);
+                if (found) onSelectNode(found);
+              }}
+              className="ui-control flex h-9 sm:h-8 items-center gap-1.5 px-2.5 text-[13px] font-medium bg-[var(--color-info-fill)] text-[var(--color-on-info)] rounded-[8px] whitespace-nowrap shrink-0"
+              title="Center on selected node"
+            >
+              <Focus className="h-4 w-4" strokeWidth={1.75} />
+              <span>Focus</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setIsPhysicsPaused((v) => !v)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white rounded-md hover:bg-slate-800/70 transition-colors whitespace-nowrap shrink-0"
-            title={isPhysicsPaused ? 'Resume force simulation' : 'Freeze force layout'}
-          >
-            {isPhysicsPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-            {isPhysicsPaused ? 'Resume' : 'Freeze'}
-          </button>
         </div>
-      </div>
-
-      {/* Bottom-right zoom controls */}
-      <div className="absolute bottom-4 right-4 z-10 flex items-center gap-1 border border-white/10 bg-[#111827]/95 p-1 rounded-lg backdrop-blur-sm">
-        <button
-          type="button"
-          onClick={() => handleZoomBy(1.28)}
-          className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-md transition-colors"
-          aria-label="Zoom in"
-          title="Zoom in"
-        >
-          <ZoomIn className="h-3.5 w-3.5" />
-        </button>
-        <span className="px-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
-          {Math.round(zoomScale * 100)}%
-        </span>
-        <button
-          type="button"
-          onClick={() => handleZoomBy(0.78)}
-          className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-md transition-colors"
-          aria-label="Zoom out"
-          title="Zoom out"
-        >
-          <ZoomOut className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={handleResetView}
-          className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-md transition-colors"
-          aria-label="Reset camera"
-          title="Reset camera and 3D angle"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-        </button>
-        {selectedNodeId && (
-          <button
-            type="button"
-            onClick={() => {
-              const found = nodes.find((n) => n.id === selectedNodeId);
-              if (found) onSelectNode(found);
-            }}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/15 rounded-md transition-colors whitespace-nowrap shrink-0"
-            title="Center on selected node"
-          >
-            <Focus className="h-3.5 w-3.5" />
-            Focus
-          </button>
-        )}
       </div>
     </div>
   );

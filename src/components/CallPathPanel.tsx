@@ -43,47 +43,58 @@ export function CallPathPanel({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto px-5 py-5 space-y-5">
+    <div className="flex h-full flex-col overflow-y-auto px-4 sm:px-5 py-5 space-y-5">
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Route className="h-4 w-4 text-cyan-400" />
-            <h2 className="text-sm font-semibold text-slate-100">Live Call-Path Tracer</h2>
+            <Route className="h-4 w-4 text-[var(--color-primary)]" strokeWidth={1.75} />
+            <h2 className="text-[16px] leading-[20px] font-medium tracking-[-0.01em] text-[var(--color-ink-strong)]">
+              Live call-path tracer
+            </h2>
           </div>
           {callPath && (
             <button
               type="button"
               onClick={onClear}
-              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200 transition-colors"
+              className="ui-control inline-flex h-8 items-center gap-1 px-2 text-xs font-medium text-[var(--color-ink-subtle)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-ink-strong)] rounded-[8px]"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" strokeWidth={1.75} />
               Clear
             </button>
           )}
         </div>
 
-        <p className="text-xs text-slate-400 leading-relaxed">
-          Ask how any behavior works in <span className="font-mono text-slate-300">{repoFullName}</span> or trace directly from a selected node to light up the exact call path across the neural graph.
+        <p className="text-[13px] leading-[18px] text-[var(--color-ink-subtle)]">
+          Ask how any behavior works in <span className="font-mono text-[var(--color-ink-strong)]">{repoFullName}</span> or trace directly from a selected node to light up the call path across the graph.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-2.5">
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="e.g. Where does auth happen?"
-              aria-label="Ask where a feature or call path happens"
-              className="flex-1 min-w-0 rounded-md border border-white/10 bg-slate-900 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={isTracing || !query.trim()}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+          <div>
+            <label
+              htmlFor="call-path-query-input"
+              className="block text-[13px] leading-[16px] font-medium text-[var(--color-ink-strong)] mb-1.5"
             >
-              {isTracing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {isTracing ? 'Tracing...' : 'Trace'}
-            </button>
+              Behavior or execution question
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="call-path-query-input"
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="e.g. Where does auth happen?"
+                className="flex-1 min-w-0 h-11 sm:h-9 rounded-[8px] border border-[var(--color-control-border)] bg-[var(--color-canvas)] px-3 text-base sm:text-[13px] text-[var(--color-ink)] placeholder:text-[var(--color-ink-subtle)]"
+              />
+              <button
+                type="submit"
+                disabled={isTracing || !query.trim()}
+                aria-busy={isTracing}
+                className="ui-control flex h-11 sm:h-9 items-center justify-center gap-1.5 px-3.5 text-[13px] font-medium bg-[var(--color-primary)] text-[var(--color-on-primary)] rounded-[10px] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                {isTracing && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isTracing ? 'Tracing…' : 'Trace path'}
+              </button>
+            </div>
           </div>
 
           {selectedNode && selectedNode.type === 'blob' && (
@@ -91,14 +102,14 @@ export function CallPathPanel({
               type="button"
               disabled={isTracing}
               onClick={() => onTrace({ startFilePath: selectedNode.path })}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-cyan-300 border border-cyan-400/25 bg-cyan-500/10 rounded-md hover:bg-cyan-500/15 transition-colors"
+              className="ui-control w-full flex min-h-[40px] items-center justify-between gap-2 px-3 py-2 text-[13px] font-medium text-[var(--color-on-info)] border border-[var(--color-hairline-strong)] bg-[var(--color-info-fill)] rounded-[10px] hover:opacity-90 disabled:opacity-50"
             >
               <span className="truncate">Trace call path from {selectedNode.name}</span>
-              <span className="font-mono text-[11px] text-cyan-400 shrink-0">Light up</span>
+              <span className="font-mono text-xs shrink-0">Light up</span>
             </button>
           )}
 
-          <div className="flex flex-col items-start gap-1 text-[11px] text-slate-400 pt-0.5">
+          <div className="flex flex-col items-start gap-1.5 pt-1">
             {EXAMPLE_QUERIES.map((ex) => (
               <button
                 key={ex}
@@ -108,7 +119,7 @@ export function CallPathPanel({
                   setQuery(ex);
                   onTrace({ query: ex });
                 }}
-                className="text-left hover:text-cyan-300 underline decoration-slate-700 transition-colors"
+                className="text-left text-xs text-[var(--color-link)] hover:underline disabled:opacity-50"
               >
                 {ex}
               </button>
@@ -118,40 +129,45 @@ export function CallPathPanel({
       </section>
 
       {error && (
-        <div className="border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 rounded-lg text-xs text-rose-200 leading-relaxed">
+        <div
+          role="alert"
+          className="border border-[var(--color-hairline-strong)] bg-[var(--color-danger-fill)] px-3.5 py-2.5 rounded-[8px] text-xs font-medium text-[var(--color-on-danger)] leading-relaxed"
+        >
           {error}
         </div>
       )}
 
       {isTracing && !callPath && (
-        <div className="space-y-3 pt-2 animate-pulse">
-          <div className="h-4 w-2/3 rounded bg-slate-800" />
-          <div className="h-3 w-full rounded bg-slate-800/80" />
-          <div className="h-14 w-full rounded bg-slate-800/60" />
-          <div className="h-14 w-full rounded bg-slate-800/60" />
+        <div className="space-y-3 pt-2 animate-pulse" role="status" aria-label="Tracing call path">
+          <div className="h-4 w-2/3 rounded bg-[var(--color-surface-2)]" />
+          <div className="h-3 w-full rounded bg-[var(--color-surface-2)]" />
+          <div className="h-14 w-full rounded-[8px] bg-[var(--color-surface-2)]" />
+          <div className="h-14 w-full rounded-[8px] bg-[var(--color-surface-2)]" />
         </div>
       )}
 
       {callPath && (
-        <section className="space-y-4 border-t border-white/10 pt-4">
+        <section className="space-y-4 border-t border-[var(--color-hairline)] pt-4">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[13px] font-semibold text-slate-100">{callPath.title}</h3>
-              <span className="text-xs text-cyan-300 tabular-nums shrink-0">
+              <h3 className="text-[14px] leading-[20px] font-medium text-[var(--color-ink-strong)]">
+                {callPath.title}
+              </h3>
+              <span className="inline-flex h-5 items-center rounded-[6px] bg-[var(--color-info-fill)] px-2 text-xs font-medium text-[var(--color-on-info)] tabular-nums shrink-0">
                 {callPath.steps.length} hops
               </span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">{callPath.summary}</p>
+            <p className="text-[13px] leading-[19px] text-[var(--color-ink)]">{callPath.summary}</p>
           </div>
 
-          <div className="divide-y divide-white/8 border-t border-white/8">
+          <div className="divide-y divide-[var(--color-hairline)] border-t border-[var(--color-hairline)]">
             {callPath.steps.map((step, idx) => {
               const isActive = idx === activeStepIndex;
               return (
                 <div
                   key={`${step.stepNumber}-${step.filePath}`}
-                  className={`py-3.5 transition-colors ${
-                    isActive ? 'bg-cyan-500/[0.06] -mx-5 px-5' : ''
+                  className={`py-3.5 transition-colors duration-150 ${
+                    isActive ? 'bg-[var(--color-surface-2)] -mx-4 sm:-mx-5 px-4 sm:px-5' : ''
                   }`}
                 >
                   <div className="space-y-1.5">
@@ -159,9 +175,9 @@ export function CallPathPanel({
                       <button
                         type="button"
                         onClick={() => onSelectStepIndex(idx, step.filePath, false)}
-                        className="text-left text-[13px] font-semibold text-slate-100 hover:text-cyan-300 transition-colors"
+                        className="text-left text-[13px] leading-[18px] font-medium text-[var(--color-ink-strong)] hover:text-[var(--color-primary)] transition-colors duration-150"
                       >
-                        <span className="font-mono text-xs text-cyan-400 mr-1.5 tabular-nums">
+                        <span className="font-mono text-xs text-[var(--color-primary)] mr-1.5 tabular-nums">
                           0{step.stepNumber}.
                         </span>
                         <span className="font-mono text-xs">{step.symbolOrAction}</span>
@@ -171,12 +187,12 @@ export function CallPathPanel({
                     <button
                       type="button"
                       onClick={() => onSelectStepIndex(idx, step.filePath, true)}
-                      className="block w-full text-left font-mono text-[11.5px] text-sky-400 hover:text-sky-300 hover:underline truncate"
+                      className="block w-full text-left font-mono text-xs text-[var(--color-link)] hover:underline truncate"
                     >
                       {step.filePath}
                     </button>
 
-                    <p className="text-xs text-slate-300 leading-relaxed">{step.explanation}</p>
+                    <p className="text-[13px] leading-[18px] text-[var(--color-ink)]">{step.explanation}</p>
                   </div>
                 </div>
               );
@@ -184,7 +200,7 @@ export function CallPathPanel({
           </div>
 
           {callPath.steps.length > 0 && (
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--color-hairline)]">
               <button
                 type="button"
                 disabled={activeStepIndex <= 0}
@@ -193,10 +209,10 @@ export function CallPathPanel({
                   const step = callPath.steps[prevIdx];
                   if (step) onSelectStepIndex(prevIdx, step.filePath, false);
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 border border-white/10 rounded-md hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap"
+                className="ui-control flex h-10 sm:h-8 items-center gap-1.5 px-3 text-[13px] font-medium text-[var(--color-ink-strong)] bg-[var(--color-canvas)] border border-[var(--color-hairline-strong)] rounded-[10px] hover:bg-[var(--color-surface-2)] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Prev Hop
+                <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+                Prev hop
               </button>
 
               <button
@@ -205,9 +221,9 @@ export function CallPathPanel({
                   const current = callPath.steps[activeStepIndex];
                   if (current) onSelectStepIndex(activeStepIndex, current.filePath, true);
                 }}
-                className="px-3 py-1.5 text-xs font-medium text-cyan-300 hover:text-cyan-200 transition-colors whitespace-nowrap"
+                className="ui-control flex h-10 sm:h-8 items-center px-3 text-[13px] font-medium text-[var(--color-link)] hover:bg-[var(--color-surface-2)] rounded-[10px] whitespace-nowrap"
               >
-                Inspect Node
+                Inspect node
               </button>
 
               <button
@@ -218,10 +234,10 @@ export function CallPathPanel({
                   const step = callPath.steps[nextIdx];
                   if (step) onSelectStepIndex(nextIdx, step.filePath, false);
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap"
+                className="ui-control flex h-10 sm:h-8 items-center gap-1.5 px-3 text-[13px] font-medium bg-[var(--color-primary)] text-[var(--color-on-primary)] rounded-[10px] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap"
               >
-                Next Hop
-                <ArrowRight className="h-3.5 w-3.5" />
+                Next hop
+                <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
           )}
